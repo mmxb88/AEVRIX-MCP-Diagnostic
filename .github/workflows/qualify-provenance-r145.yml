@@ -1,0 +1,68 @@
+name: R145 attest exact diagnostic without publishing
+'on': workflow_dispatch
+permissions: {}
+jobs:
+  attest:
+    if: github.repository == 'mmxb88/AEVRIX-MCP-Diagnostic' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: 2eceababcf19d542d89e47fe8a17f2fc8db80234
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Verify pinned sources and build the exact archive twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SRC=2eceababcf19d542d89e47fe8a17f2fc8db80234
+          test "$(git rev-parse HEAD)" = "$SRC"
+          NAME=aeverix-mcp-diagnostic-0.0.1-r144.2.tgz
+          unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL NODE_AUTH_TOKEN NPM_TOKEN
+          test "$(node --version)" = v24.22.3
+          test "$(npm --version)" = 11.19.1
+          sha256sum -c SHA256SUMS.source
+          for label in a b; do
+            stage="$(mktemp -d "$RUNNER_TEMP/diagnostic-$label.XXXXXXXX")"
+            install -m 0644 README.md LICENSE package.json "$stage/"
+            install -m 0755 diagnostic.cjs "$stage/"
+            mkdir "$stage/home" "$stage/cache" "$stage/out"
+            touch "$stage/user.npmrc" "$stage/global.npmrc"
+            (cd "$stage"; HOME="$stage/home" NPM_CONFIG_CACHE="$stage/cache" npm --offline --ignore-scripts --no-audit --no-fund --userconfig "$stage/user.npmrc" --globalconfig "$stage/global.npmrc" pack --pack-destination "$stage/out")
+            bash verify-archive.sh "$stage/out/$NAME"
+            test "$(stat -c %s "$stage/out/$NAME")" = 3704
+            cp -- "$stage/out/$NAME" "$RUNNER_TEMP/$label.tgz"
+          done
+          cmp -- "$RUNNER_TEMP/a.tgz" "$RUNNER_TEMP/b.tgz"
+          mv -- "$RUNNER_TEMP/a.tgz" "$RUNNER_TEMP/$NAME"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          Path(os.environ["RUNNER_TEMP"], "qual-source.json").write_text(json.dumps({
+              "sourceCommit": os.environ["SRC"],
+              "sourceRepository": "https://github.com/mmxb88/AEVRIX-MCP-Diagnostic",
+              "workflowCommit": os.environ["GITHUB_SHA"],
+              "workflowRun": os.environ["GITHUB_RUN_ID"],
+              "npmVersion": "11.19.1",
+              "nodeVersion": "24.22.3",
+          }, sort_keys=True), encoding="utf-8")
+          PY
+      - name: Sign qualification-only SLSA provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/aeverix-mcp-diagnostic-0.0.1-r144.2.tgz
+      - name: Sign the pinned source link
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: ${{ runner.temp }}/aeverix-mcp-diagnostic-0.0.1-r144.2.tgz
+          predicate-type: https://github.com/mmxb88/AEVRIX-MCP-Diagnostic/attestations/qualified-source/v1
+          predicate-path: ${{ runner.temp }}/qual-source.json
+
