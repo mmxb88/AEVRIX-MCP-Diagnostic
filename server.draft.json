@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mmxb88/aeverix-mcp-diagnostic",
+  "version": "0.0.1-r144.2",
+  "title": "AEVRIX MCP Diagnostic",
+  "description": "Local stdio diagnostic with one read-only tool on fictional data. No native engine.",
+  "repository": {
+    "url": "https://github.com/mmxb88/AEVRIX-MCP-Diagnostic",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "aeverix-mcp-diagnostic",
+      "version": "0.0.1-r144.2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

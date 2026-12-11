@@ -1,0 +1,28 @@
+{
+  "name": "aeverix-mcp-diagnostic",
+  "version": "0.0.1-r144.2",
+  "description": "AEVRIX offline diagnostic on fictional sample data only; no native engine",
+  "license": "MIT",
+  "type": "commonjs",
+  "keywords": [
+    "mcp",
+    "synthetic-data",
+    "diagnostic"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mmxb88/AEVRIX-MCP-Diagnostic.git"
+  },
+  "bin": {
+    "aeverix-mcp-diagnostic": "diagnostic.cjs"
+  },
+  "files": [
+    "diagnostic.cjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "mcpName": "io.github.mmxb88/aeverix-mcp-diagnostic"
+}

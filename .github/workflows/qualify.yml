@@ -1,0 +1,40 @@
+name: Source-only diagnostic qualification
+'on':
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'mmxb88/AEVRIX-MCP-Diagnostic' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24.22.3
+          package-manager-cache: false
+      - name: Verify source files and build the exact diagnostic twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = v24.22.3
+          test "$(npm --version)" = 11.19.1
+          sha256sum -c SHA256SUMS.source
+          for label in a b; do
+            stage="$(mktemp -d "$RUNNER_TEMP/diagnostic-$label.XXXXXXXX")"
+            install -m 0644 README.md LICENSE package.json "$stage/"
+            install -m 0755 diagnostic.cjs "$stage/"
+            mkdir "$stage/home" "$stage/cache" "$stage/out"
+            touch "$stage/user.npmrc" "$stage/global.npmrc"
+            (cd "$stage"; HOME="$stage/home" NPM_CONFIG_CACHE="$stage/cache" npm --offline --ignore-scripts --no-audit --no-fund --userconfig "$stage/user.npmrc" --globalconfig "$stage/global.npmrc" pack --pack-destination "$stage/out")
+            wheel='aeverix-mcp-diagnostic-0.0.1-r144.2.tgz'
+            printf '%s  %s\n' '1f4ee47931f5d38d184550f400db7575ac5bc1b4a0e318ff1b1a1aca5b0b6d3e' "$stage/out/$wheel" | sha256sum -c -
+            cp -- "$stage/out/$wheel" "$RUNNER_TEMP/$label.tgz"
+          done
+          cmp -- "$RUNNER_TEMP/a.tgz" "$RUNNER_TEMP/b.tgz"
+          bash verify-archive.sh "$RUNNER_TEMP/a.tgz"
