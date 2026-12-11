@@ -1,0 +1,77 @@
+name: R149 - Register the published AEVRIX diagnostic
+'on':
+  workflow_dispatch:
+    inputs:
+      confirm:
+        required: true
+        type: string
+        description: "Type REGISTER-DIAGNOSTIC-1f4ee479 to register metadata only"
+permissions: {}
+concurrency:
+  group: aevrix-diagnostic-official-registry
+  cancel-in-progress: false
+jobs:
+  register:
+    if: ${{ !github.event.repository.private && github.repository == 'mmxb88/AEVRIX-MCP-Diagnostic' && github.ref == 'refs/heads/main' && inputs.confirm == 'REGISTER-DIAGNOSTIC-1f4ee479' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: Install signature verifier
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6
+      - name: Verify only the exact public diagnostic and register once
+        shell: bash
+        env:
+          SOURCE_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir aevrix-local-diagnostic
+          cd aevrix-local-diagnostic
+          get() { curl --fail --silent --show-error --location --proto '=https' --max-time 90 "$1" -o "$2"; }
+          [[ "$SOURCE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+          get "https://raw.githubusercontent.com/mmxb88/AEVRIX-MCP-Diagnostic/$SOURCE_HEAD/server.json" server.json
+          printf '%s  %s\n' '9edad9fbffd06e92bd630c823c0e90a69408632b4f46c51cca04976684ab18bf' server.json | sha256sum --strict -c -
+          base='https://registry.npmjs.org/aeverix-mcp-diagnostic'
+          get "$base/0.0.1-r144.2" npm.json
+          get "$base/-/aeverix-mcp-diagnostic-0.0.1-r144.2.tgz" diagnostic.tgz
+          printf '%s  %s\n' '1f4ee47931f5d38d184550f400db7575ac5bc1b4a0e318ff1b1a1aca5b0b6d3e' diagnostic.tgz | sha256sum --strict -c -
+          python3 - <<'PY'
+          import json,tarfile
+          d=json.load(open('server.json')); n=json.load(open('npm.json'))
+          assert d['name']==n['mcpName']=='io.github.mmxb88/aeverix-mcp-diagnostic'
+          assert d['version']==n['version']=='0.0.1-r144.2' and not d.get('remotes')
+          assert n['name']=='aeverix-mcp-diagnostic' and len(d['packages'])==1
+          p=d['packages'][0]
+          assert p['registryType']=='npm' and p['identifier']==n['name'] and p['version']==n['version']
+          assert p['transport']=={'type':'stdio'}
+          with tarfile.open('diagnostic.tgz') as f:
+              assert sorted(f.getnames())==['package/LICENSE','package/README.md','package/diagnostic.cjs','package/package.json']
+          PY
+          endpoint='https://registry.modelcontextprotocol.io/v0.1/servers/io.github.mmxb88%2Faeverix-mcp-diagnostic/versions/0.0.1-r144.2'
+          status="$(curl --silent --show-error --proto '=https' --max-time 30 -o before.json -w '%{http_code}' "$endpoint")"
+          if [[ "$status" == 200 ]]; then
+            jq -e '.server.name=="io.github.mmxb88/aeverix-mcp-diagnostic" and .server.version=="0.0.1-r144.2"' before.json
+            echo 'Exact record already exists; no write.'
+            exit 0
+          fi
+          [[ "$status" == 404 ]]
+          base='https://github.com/modelcontextprotocol/registry/releases/download/v1.8.21'
+          archive=mcp-publisher_linux_amd64.tar.gz
+          get "$base/$archive" "$archive"
+          get "$base/$archive.sigstore.json" "$archive.sigstore.json"
+          printf '%s  %s\n' 'ca2e5b24e8fc2718be4bb58ab086b39b7d60c79840c24b2057bc3f36d6ab2a59' "$archive" | sha256sum --strict -c -
+          cosign verify-blob --bundle "$archive.sigstore.json" --certificate-identity 'https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/v1.8.21' --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "$archive"
+          tar xzf "$archive" mcp-publisher
+          ./mcp-publisher validate
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+          for delay in 1 3 8; do
+            if get "$endpoint" after.json && jq -e '.server.name=="io.github.mmxb88/aeverix-mcp-diagnostic" and .server.version=="0.0.1-r144.2"' after.json; then
+              exit 0
+            fi
+            sleep "$delay"
+          done
+          echo 'Submission succeeded; verify the exact endpoint after cache propagation. Do not repeat the POST.'
