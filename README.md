@@ -7,3 +7,5 @@ Après vérification de l’archive et des attestations, configure un client MCP
 - Exact archive SHA-256: `1f4ee47931f5d38d184550f400db7575ac5bc1b4a0e318ff1b1a1aca5b0b6d3e`.
 - [Signed GitHub build and source attestations](https://github.com/mmxb88/AEVRIX-MCP-Diagnostic/actions/runs/48682972413). The manually approved npm artifact has no native npm provenance attestation.
 - [AEVRIX public documentation](https://github.com/mmxb88/AEVRIX-Public). Do not install or execute historical `aeverix-mcp` releases. Do not provide real project data or logs to the diagnostic pilot.
+
+[Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.mmxb88%2Faeverix-mcp-diagnostic/versions/0.0.1-r144.2) · [Volunteer pilot / Cinq testeurs](https://github.com/mmxb88/AEVRIX-MCP-Diagnostic/issues/1).
